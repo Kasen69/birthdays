@@ -1,0 +1,13 @@
+services:
+  birthday-bot:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DB_PATH: /app/data/birthdays.db
+    volumes:
+      - birthday_data:/app/data
+
+volumes:
+  birthday_data:

@@ -1,46 +1,15 @@
-# bot.py
-import asyncio
-import logging
+"""Backward-compatible launcher for running the bot via `python bot.py`."""
 
-from aiogram import Bot, Dispatcher
-from aiogram.client.default import DefaultBotProperties
-from aiogram.enums import ParseMode
+from __future__ import annotations
 
-from config import BOT_TOKEN
-from handlers.birthdays import router as birthdays_router
-from services.birthdays import init_birthday_db, setup_birthday_scheduler
+import sys
+from pathlib import Path
 
+SRC_DIR = Path(__file__).resolve().parent / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
-async def main():
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(message)s",
-    )
-
-    await init_birthday_db()
-
-    bot = Bot(
-        token=BOT_TOKEN,
-        default=DefaultBotProperties(
-            parse_mode=ParseMode.HTML,
-        ),
-    )
-
-    dp = Dispatcher()
-    dp.include_router(birthdays_router)
-
-    setup_birthday_scheduler(bot)
-
-    logging.info("Окремий бот днів народжень запускається...")
-
-    await dp.start_polling(
-        bot,
-        allowed_updates=dp.resolve_used_update_types(),
-    )
-
+from birthday_bot.main import run  # noqa: E402
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        pass
+    run()
