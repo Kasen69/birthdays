@@ -1,22 +1,16 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    DB_PATH=/app/data/birthdays.db
+    TZ=Europe/Kyiv
 
 WORKDIR /app
 
-COPY pyproject.toml README.md ./
-COPY src ./src
-COPY bot.py ./
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-RUN pip install --upgrade pip && \
-    pip install . && \
-    adduser --disabled-password --gecos "" botuser && \
-    mkdir -p /app/data && \
-    chown -R botuser:botuser /app
+COPY bot/ ./bot/
 
-USER botuser
+RUN mkdir -p /app/data
 
-CMD ["python", "-m", "birthday_bot"]
+CMD ["python", "-m", "bot.main"]
