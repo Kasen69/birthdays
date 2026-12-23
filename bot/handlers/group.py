@@ -9,8 +9,9 @@ from aiogram.types import ChatMemberUpdated, Message
 
 from bot.config import Settings
 from bot.db.repository import Repository
-from bot.keyboards.inline import build_group_setup_keyboard
-from bot.services.formatting import esc
+from bot.keyboards.inline import build_dm_deeplink_keyboard, build_group_setup_keyboard
+from bot.services.dates import today_in_tz
+from bot.services.formatting import esc, format_birthday_list_pages
 from bot.services.permissions import is_chat_admin
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,156 @@ async def cmd_setup_group(
     await message.answer(
         text,
         reply_markup=build_group_setup_keyboard(me.username, chat_id),
+    )
+
+
+@router.message(Command("birthdays"), F.chat.type.in_(GROUP_TYPES))
+async def cmd_group_birthdays(
+    message: Message,
+    bot: Bot,
+    repo: Repository,
+) -> None:
+    chat = await repo.get_chat(message.chat.id)
+    if not chat or not chat.is_active:
+        await message.reply(
+            "⚠️ Цей чат ще не налаштовано. Попросіть адміністратора викликати <code>/setup</code>."
+        )
+        return
+
+    entries = await repo.get_chat_birthdays(chat.chat_id)
+    pages = format_birthday_list_pages(
+        entries,
+        today_in_tz(chat.timezone),
+        header=f"🎂 <b>Найближчі дні народження — «{esc(chat.title)}»</b>",
+        show_chat_names=False,
+        show_manual_badge=False,
+    )
+    me = await bot.get_me()
+    reply_markup = (
+        build_group_setup_keyboard(me.username, chat.chat_id) if me.username else None
+    )
+    for idx, page in enumerate(pages):
+        markup = reply_markup if idx == len(pages) - 1 else None
+        await message.answer(
+            page,
+            reply_markup=markup,
+            disable_web_page_preview=True,
+        )
+
+
+@router.message(Command("profile"), F.chat.type.in_(GROUP_TYPES))
+async def cmd_group_profile(
+    message: Message,
+    bot: Bot,
+    repo: Repository,
+) -> None:
+    me = await bot.get_me()
+    if not me.username:
+        return
+    chat = await repo.get_chat(message.chat.id)
+    payload = f"profile_{chat.chat_id}" if (chat and chat.is_active) else "profile"
+    await message.reply(
+        "👤 Редагування профілю (дати народження та вішліста) відбувається в особистих "
+        "повідомленнях, щоб не засмічувати групу:",
+        reply_markup=build_dm_deeplink_keyboard(
+            "👤 Відкрити мій профіль у ЛС",
+            me.username,
+            payload,
+        ),
+    )
+
+
+@router.message(Command("admin"), F.chat.type.in_(GROUP_TYPES))
+async def cmd_group_admin(
+    message: Message,
+    bot: Bot,
+    repo: Repository,
+    settings: Settings,
+) -> None:
+    if not message.from_user:
+        return
+    chat_id = message.chat.id
+    if not await is_chat_admin(bot, chat_id, message.from_user.id):
+        await message.reply(
+            "⛔ Команду <code>/admin</code> може викликати лише адміністратор цього чату."
+        )
+        return
+
+    chat_title = message.chat.title or f"Чат {chat_id}"
+    await repo.upsert_chat(
+        chat_id=chat_id,
+        title=chat_title,
+        reminder_days=settings.default_reminder_days,
+        reminder_hour=settings.default_reminder_hour,
+        timezone=settings.default_timezone,
+    )
+
+    me = await bot.get_me()
+    if not me.username:
+        return
+    await message.reply(
+        f"⚙️ Керування чатом <b>«{esc(chat_title)}»</b> (список ДН, ручні записи, інтервали "
+        "та час розсилки) доступне в особистих повідомленнях:",
+        reply_markup=build_dm_deeplink_keyboard(
+            "⚙️ Відкрити адмін-панель у ЛС",
+            me.username,
+            f"admin_{chat_id}",
+        ),
+    )
+
+
+@router.message(Command("start", "menu"), F.chat.type.in_(GROUP_TYPES))
+async def cmd_group_start(
+    message: Message,
+    bot: Bot,
+    repo: Repository,
+) -> None:
+    me = await bot.get_me()
+    if not me.username:
+        return
+    chat = await repo.get_chat(message.chat.id)
+    if chat and chat.is_active:
+        await message.reply(
+            f"🎂 Натисніть кнопку нижче, щоб підключити особисті нагадування для чату "
+            f"<b>«{esc(chat.title)}»</b> та вказати свій ДН:",
+            reply_markup=build_group_setup_keyboard(me.username, chat.chat_id),
+        )
+    else:
+        await message.reply(
+            "🎂 Щоб активувати нагадування для цього чату, адміністратор має викликати "
+            "<code>/setup</code>.",
+            reply_markup=build_dm_deeplink_keyboard(
+                "🤖 Відкрити бота в ЛС",
+                me.username,
+                "menu",
+            ),
+        )
+
+
+@router.message(Command("help"), F.chat.type.in_(GROUP_TYPES))
+async def cmd_group_help(
+    message: Message,
+    bot: Bot,
+    repo: Repository,
+) -> None:
+    me = await bot.get_me()
+    chat = await repo.get_chat(message.chat.id)
+    markup = None
+    if me.username:
+        if chat and chat.is_active:
+            markup = build_group_setup_keyboard(me.username, chat.chat_id)
+        else:
+            markup = build_dm_deeplink_keyboard(
+                "🤖 Відкрити бота в ЛС", me.username, "menu"
+            )
+    await message.reply(
+        "ℹ️ <b>Команди бота в групі:</b>\n\n"
+        "• <code>/setup</code> — налаштувати нагадування для чату (адмін)\n"
+        "• <code>/birthdays</code> — показати найближчі ДН цього чату\n"
+        "• <code>/profile</code> — відкрити свій профіль (ДН і вішліст) у ЛС\n"
+        "• <code>/admin</code> — відкрити адмін-панель цього чату в ЛС (адмін)\n\n"
+        "<i>Автоматичні нагадування надсилаються лише в особисті повідомлення без спаму в групі.</i>",
+        reply_markup=markup,
     )
 
 

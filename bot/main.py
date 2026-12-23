@@ -21,6 +21,7 @@ async def configure_bot_commands(bot: Bot) -> None:
     await bot.set_my_commands(
         commands=[
             BotCommand(command="start", description="Головне меню"),
+            BotCommand(command="menu", description="Повернутись у головне меню"),
             BotCommand(command="profile", description="Мій профіль (ДН та вішліст)"),
             BotCommand(command="birthdays", description="Найближчі дні народження"),
             BotCommand(command="admin", description="Адмін-панель чатів"),
@@ -33,7 +34,27 @@ async def configure_bot_commands(bot: Bot) -> None:
         commands=[
             BotCommand(
                 command="setup",
-                description="Налаштувати нагадування про ДН у цьому чаті (адмін)",
+                description="Налаштувати нагадування у групі (адмін)",
+            ),
+            BotCommand(
+                command="birthdays",
+                description="Найближчі дні народження цього чату",
+            ),
+            BotCommand(
+                command="profile",
+                description="Мій профіль (ДН та вішліст у ЛС)",
+            ),
+            BotCommand(
+                command="admin",
+                description="Адмін-панель цього чату (адмін)",
+            ),
+            BotCommand(
+                command="help",
+                description="Довідка по боту",
+            ),
+            BotCommand(
+                command="start",
+                description="Підключити нагадування / відкрити бота",
             ),
         ],
         scope=BotCommandScopeAllGroupChats(),

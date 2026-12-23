@@ -48,17 +48,22 @@ def build_greeting_keyboard(
     )
 
 
-def build_group_setup_keyboard(bot_username: str, chat_id: int) -> InlineKeyboardMarkup:
-    deep_link = f"https://t.me/{bot_username}?start=join_{chat_id}"
+def build_dm_deeplink_keyboard(
+    button_text: str,
+    bot_username: str,
+    payload: str,
+) -> InlineKeyboardMarkup:
+    deep_link = f"https://t.me/{bot_username}?start={payload}"
     return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="🎂 Вказати свій ДН / Увімкнути нагадування",
-                    url=deep_link,
-                )
-            ]
-        ]
+        inline_keyboard=[[InlineKeyboardButton(text=button_text, url=deep_link)]]
+    )
+
+
+def build_group_setup_keyboard(bot_username: str, chat_id: int) -> InlineKeyboardMarkup:
+    return build_dm_deeplink_keyboard(
+        "🎂 Вказати свій ДН / Увімкнути нагадування",
+        bot_username,
+        f"join_{chat_id}",
     )
 
 

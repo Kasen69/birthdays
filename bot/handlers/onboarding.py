@@ -12,6 +12,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from bot.db.repository import ManualBirthdayRecord, Repository
 from bot.keyboards.callbacks import MenuCb, ProfileCb, UserChatCb
 from bot.keyboards.inline import (
+    build_admin_chat_menu_keyboard,
     build_cancel_keyboard,
     build_main_menu_keyboard,
     build_onboarding_keyboard,
@@ -21,7 +22,7 @@ from bot.keyboards.inline import (
 )
 from bot.services.dates import format_birth_date_uk, parse_birth_date, today_in_tz
 from bot.services.formatting import esc, format_profile_text
-from bot.services.permissions import check_user_in_chat
+from bot.services.permissions import check_user_in_chat, is_chat_admin
 from bot.states.forms import ProfileForm
 
 logger = logging.getLogger(__name__)
@@ -150,6 +151,65 @@ async def cmd_start(
                 f"нагадування про ваш ДН.{merge_notice}"
             )
             await message.answer(text, reply_markup=build_main_menu_keyboard())
+        return
+
+    if payload == "profile" or payload.startswith("profile_"):
+        if payload.startswith("profile_"):
+            raw_chat_id = payload[len("profile_") :].strip()
+            try:
+                chat_id = int(raw_chat_id)
+            except ValueError:
+                chat_id = None
+            if chat_id is not None:
+                chat = await repo.get_chat(chat_id)
+                if chat and chat.is_active:
+                    in_chat = await check_user_in_chat(bot, chat_id, message.from_user.id)
+                    if in_chat is not False:
+                        await repo.add_chat_member(
+                            chat_id, message.from_user.id, enable_notifications=True
+                        )
+        user = await repo.get_user(message.from_user.id)
+        assert user is not None
+        await message.answer(
+            format_profile_text(user, today_in_tz()) + merge_notice,
+            reply_markup=build_profile_keyboard(user),
+        )
+        return
+
+    if payload.startswith("admin_"):
+        raw_chat_id = payload[len("admin_") :].strip()
+        try:
+            chat_id = int(raw_chat_id)
+        except ValueError:
+            await message.answer(MAIN_MENU_TEXT, reply_markup=build_main_menu_keyboard())
+            return
+
+        if not await is_chat_admin(bot, chat_id, message.from_user.id):
+            await message.answer(
+                "⛔ Доступ дозволено лише адміністраторам цього чату.",
+                reply_markup=build_main_menu_keyboard(),
+            )
+            return
+
+        chat = await repo.get_chat(chat_id)
+        if not chat:
+            await message.answer(
+                "⚠️ Чат не знайдено. Викличте <code>/setup</code> у групі.",
+                reply_markup=build_main_menu_keyboard(),
+            )
+            return
+
+        await message.answer(
+            f"⚙️ <b>Керування чатом «{esc(chat.title)}»</b>\n\nОберіть дію:{merge_notice}",
+            reply_markup=build_admin_chat_menu_keyboard(chat.chat_id),
+        )
+        return
+
+    if payload == "menu":
+        await message.answer(
+            MAIN_MENU_TEXT + merge_notice,
+            reply_markup=build_main_menu_keyboard(),
+        )
         return
 
     welcome = (
