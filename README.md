@@ -1,68 +1,233 @@
-# 🎂 Telegram Birthday Reminder Bot (v1.0)
+# 🎂 Telegram Birthday Reminder Bot
 
-Telegram-бот для нагадувань про дні народження учасників групових чатів **виключно в особисті повідомлення (DM-only)**, без спаму в групах.
+[![CI](https://github.com/Kasen69/birthdays/actions/workflows/ci.yml/badge.svg)](https://github.com/Kasen69/birthdays/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
+[![aiogram 3](https://img.shields.io/badge/aiogram-3.x-2CA5E0.svg)](https://docs.aiogram.dev/)
+[![SQLite](https://img.shields.io/badge/SQLite-aiosqlite-003B57.svg)](https://aiosqlite.omnilib.dev/)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED.svg)](Dockerfile)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-## Основні можливості
+An asynchronous, multi-chat Telegram bot for birthday reminders delivered **strictly via direct messages (DM-only)** — zero spam in group chats. Built with **Python 3.12**, **aiogram 3**, and **SQLite (`aiosqlite`)**, designed for containerized and cloud deployments with idempotent reminder delivery.
 
-- **Нагадування лише в ЛС (DM-only):**
-  - За замовчуванням: за **7 днів**, **3 дні**, **1 день** та у **день ДН (0 днів)** о **09:00 (`Europe/Kyiv`)**.
-  - Адмін кожного чату може вмикати/вимикати будь-який інтервал (`7`, `3`, `1`, `0`) та змінювати годину розсилки.
-  - Іменинник ніколи не отримує нагадувань про власний ДН.
-  - Спільні чати автоматично групуються в одне повідомлення без дублювання.
-  - У день ДН додається кнопка **«💌 Написати привітання»** (через `@username` або `user_id`).
-  - Гарантована ідемпотентність при перезапусках контейнера завдяки таблиці `sent_reminders`.
-- **Єдиний профіль користувача (1 раз на всі чати):**
-  - Ім'я (за замовчуванням з Telegram, можна змінити).
-  - Дата народження у форматі `ДД.ММ` або `ДД.ММ.РРРР` (із правильним українським відмінюванням віку: `21 рік`, `22 роки`, `25 років`, та коректною обробкою `29.02`).
-  - Опційний **🎁 Вішліст**, який автоматично підтягується у нагадуваннях за 7 і 3 дні та показується у списку ДН.
-- **Прив'язка до чатів та онбординг:**
-  - `/setup` у групі від адміністратора публікує кнопку **«🎂 Вказати свій ДН / Увімкнути нагадування»** (`t.me/<bot>?start=join_<chat_id>`).
-  - Автоматична відписка при виході учасника з групи (подія `chat_member`).
-- **Адмін-панель чату** (доступ перевіряється через Telegram `getChatMember`):
-  - Повний список усіх ДН чату (і заповнених самостійно, і доданих вручну).
-  - Додавання / редагування / видалення ручних записів (`Ім'я`, `ДД.ММ[.РРРР]`, `@username`, вішліст/нотатка).
-  - Автоматичне об'єднання ручного запису з профілем користувача без дублювання, коли людина заходить у бота під тим самим `@username`.
-  - Налаштування інтервалів (`7 / 3 / 1 / 0`) та години розсилки.
+> **Note:** The codebase, architecture, tests, and documentation are in English; the Telegram bot UI and date/age pluralization are localized in Ukrainian.
 
-## Швидкий старт
+---
 
-### 1. Підготовка токена
-1. Створіть бота через [@BotFather](https://t.me/BotFather) та отримайте `BOT_TOKEN`.
-2. Скопіюйте `.env.example` у `.env` та впишіть токен:
-   ```bash
-   cp .env.example .env
-   ```
+## ✨ Key Features
 
-> **Важливо для події виходу з групи (`chat_member`):**
-> Telegram надсилає оновлення `chat_member` лише ботам, які є **адміністраторами** у групі (достатньо додати бота в адміни без зайвих прав). Після додавання викличте `/setup` у групі.
+- **DM-Only Reminders (Zero Group Spam)**
+  - Configurable reminder intervals per chat (`7`, `3`, `1`, and `0` days before birthday) and delivery hour (default `09:00 Europe/Kyiv`).
+  - **Self-exclusion:** celebrants never receive reminders about their own birthday.
+  - **Cross-chat deduplication:** if a recipient shares multiple groups with the celebrant, reminders are grouped into a single message listing all shared chats.
+  - **Idempotent delivery:** backed by a composite primary key in `sent_reminders` so container restarts or retries never send duplicate notifications.
+  - **Day-0 greeting button:** attaches a `💌 Написати привітання` button (`https://t.me/<username>` or `tg://user?id=<id>`, with automatic fallback on `BUTTON_USER_PRIVACY_RESTRICTED`).
+- **Unified User Profile (Fill Once for All Chats)**
+  - Display name (defaults to Telegram full name, editable anytime).
+  - Flexible date parsing (`DD.MM` or `DD.MM.YYYY`), leap-year handling (`29.02` celebrated on `28.02` in non-leap years), and accurate Ukrainian age declension (`21 рік`, `22 роки`, `25 років`).
+  - Optional **🎁 Wishlist** (gift ideas, links, notes) automatically injected into `D-7` and `D-3` reminders and visible in upcoming birthday lists.
+- **Seamless Group Onboarding & Lifecycle Sync**
+  - Group admins run `/setup` to post an onboarding card with a deep-link button (`t.me/<bot>?start=join_<chat_id>`).
+  - Users click once to link the chat and optionally complete a guided FSM profile wizard.
+  - Automatic unsubscription when a member leaves or is removed from a group via Telegram `chat_member` updates.
+- **Per-Chat Admin Panel (RBAC via Telegram `getChatMember`)**
+  - Admin privileges are verified live against Telegram's `getChatMember` API on every action.
+  - View all chat birthdays (self-registered + manual entries), toggle intervals (`7 / 3 / 1 / 0`), and change the delivery hour (`00:00`–`23:00`).
+  - Full CRUD for **manual birthday entries** (for teammates who haven't started the bot yet).
+  - **Automatic profile merge:** when a manually added person later starts the bot under the same `@username`, their manual entry is atomically merged into their unified profile (including birthday, wishlist, chat membership, and migrated `sent_reminders` keys) with zero duplicates.
 
-### 2. Запуск через Docker Compose (рекомендовано)
+---
+
+## 🏗 Architecture
+
+```mermaid
+flowchart LR
+    TG["Telegram Bot API"] <--> Handlers["Handlers & FSM\n(group, onboarding, birthdays, admin)"]
+    Handlers --> Permissions["RBAC Permissions\n(getChatMember)"]
+    Handlers --> Services["Domain Services\n(dates, formatting)"]
+    Scheduler["Async Reminder Scheduler\n(dedup + idempotency)"] --> Services
+    Scheduler --> TG
+    Handlers --> Repo["Async Repository Layer"]
+    Scheduler --> Repo
+    Repo --> DB[("SQLite (WAL)\naiosqlite")]
+```
+
+### Database Schema
+
+```mermaid
+erDiagram
+    chats ||--o{ chat_members : "has subscribers"
+    users ||--o{ chat_members : "belongs to"
+    chats ||--o{ manual_birthdays : "contains"
+
+    chats {
+        INTEGER chat_id PK
+        TEXT title
+        TEXT reminder_days
+        INTEGER reminder_hour
+        TEXT timezone
+        INTEGER is_active
+    }
+
+    users {
+        INTEGER user_id PK
+        TEXT username
+        TEXT display_name
+        INTEGER birth_day
+        INTEGER birth_month
+        INTEGER birth_year
+        TEXT wishlist
+        INTEGER is_blocked
+    }
+
+    chat_members {
+        INTEGER chat_id PK, FK
+        INTEGER user_id PK, FK
+        INTEGER notifications_enabled
+        TEXT joined_at
+    }
+
+    manual_birthdays {
+        INTEGER id PK
+        INTEGER chat_id FK
+        TEXT name
+        TEXT username
+        INTEGER birth_day
+        INTEGER birth_month
+        INTEGER birth_year
+        TEXT wishlist
+        INTEGER created_by
+    }
+
+    sent_reminders {
+        INTEGER recipient_id PK
+        TEXT target_key PK
+        INTEGER days_before PK
+        INTEGER sent_year PK
+    }
+```
+
+---
+
+## 📁 Project Structure
+
+```text
+.
+├── bot/
+│   ├── config.py              # Environment-based configuration
+│   ├── main.py                # Application entrypoint, command scopes, lifecycle
+│   ├── db/
+│   │   ├── database.py        # Async SQLite connection, WAL mode & DDL schema
+│   │   └── repository.py      # CRUD, cross-chat queries, auto-merge & idempotency
+│   ├── handlers/
+│   │   ├── group.py           # /setup, chat_member leave sync, my_chat_member
+│   │   ├── onboarding.py      # /start deep links, unified profile FSM, chat toggles
+│   │   ├── birthdays.py       # Upcoming birthdays viewer with chat filter
+│   │   └── admin.py           # Admin panel, interval/hour settings, manual CRUD FSM
+│   ├── keyboards/
+│   │   ├── callbacks.py       # Strongly typed aiogram CallbackData factories
+│   │   └── inline.py          # Inline keyboard builders
+│   ├── services/
+│   │   ├── dates.py           # Date parsing, leap years, countdown & UK pluralization
+│   │   ├── formatting.py      # Safe HTML rendering & pagination
+│   │   ├── permissions.py     # Live getChatMember admin & membership checks
+│   │   └── scheduler.py       # Background reminder engine with grouping & retry logic
+│   └── states/
+│       └── forms.py           # FSM state definitions
+├── tests/
+│   ├── test_dates.py          # Date parsing, leap years, year boundaries, UK declension
+│   ├── test_repository.py     # Settings, auto-merge, unsubscription, idempotency
+│   └── test_scheduler.py      # Shared-chat grouping, wishlists, Day-0 CTA, blocked users
+├── Dockerfile
+├── docker-compose.yml
+├── Procfile                   # Buildpack entrypoint (Koyeb / Railway / Render)
+├── .python-version
+├── requirements.txt
+└── .github/workflows/ci.yml   # GitHub Actions CI (syntax check + pytest)
+```
+
+---
+
+## 🤖 Bot Commands
+
+Commands are automatically registered per scope on startup (`BotCommandScopeAllPrivateChats` and `BotCommandScopeAllGroupChats`):
+
+| Command | Scope | Description |
+| :--- | :--- | :--- |
+| `/start` | Private | Open main menu (also handles `join_<chat_id>` deep links) |
+| `/profile` | Private | View and edit unified profile (name, birthday, wishlist) |
+| `/birthdays` | Private | Browse upcoming birthdays and wishlists across chats |
+| `/admin` | Private | Open admin panel for chats where you are an administrator |
+| `/help` | Private | Usage guide |
+| `/cancel` | Private | Cancel an active input flow |
+| `/setup` | Group | Bind the group and publish the onboarding button (admins only) |
+
+---
+
+## ⚙️ Configuration
+
+All settings are loaded from environment variables (or a local `.env` file based on [.env.example](.env.example)):
+
+| Variable | Required | Default | Description |
+| :--- | :---: | :--- | :--- |
+| `BOT_TOKEN` | Yes | — | Telegram bot token from [@BotFather](https://t.me/BotFather) |
+| `DB_PATH` | No | `data/birthdays.db` | Path to the SQLite database file |
+| `DEFAULT_TIMEZONE` | No | `Europe/Kyiv` | Default IANA timezone for newly configured chats |
+| `DEFAULT_REMINDER_HOUR` | No | `9` | Default local delivery hour (`0`–`23`) |
+| `DEFAULT_REMINDER_DAYS` | No | `7,3,1,0` | Comma-separated default lead days before birthday |
+| `SCHEDULER_POLL_SECONDS` | No | `60` | Scheduler tick interval in seconds (min `10`) |
+| `LOG_LEVEL` | No | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+
+---
+
+## 🚀 Quick Start
+
+### 1. Docker Compose (Recommended)
+
 ```bash
+cp .env.example .env
+# Set BOT_TOKEN in .env
 docker compose up -d --build
 ```
-База даних SQLite зберігатиметься у локальній директорії `./data/birthdays.db`.
 
-### 3. Локальний запуск (Python 3.12+)
+SQLite data persists on the host in `./data/birthdays.db`.
+
+### 2. Local Development (Python 3.12+)
+
 ```bash
 python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# Linux/macOS:
+# Windows (PowerShell):
+.venv\Scripts\Activate.ps1
+# Linux / macOS:
 source .venv/bin/activate
 
 pip install -r requirements.txt
+cp .env.example .env
+# Set BOT_TOKEN in .env
+
 python -m bot.main
 ```
 
-### 4. Запуск тестів
+### 3. Cloud PaaS (Koyeb / Railway / Render)
+
+The repository includes both [Dockerfile](Dockerfile) and [Procfile](Procfile) + [.python-version](.python-version) for Buildpack deployments. Set `BOT_TOKEN` in your platform's environment variables and attach a persistent volume for `DB_PATH` if desired.
+
+> **Telegram Group Tip:** Promote the bot to **Administrator** in your group (no extra permissions required) so Telegram delivers `chat_member` events for automatic unsubscription when members leave, then run `/setup`.
+
+---
+
+## 🧪 Testing
+
 ```bash
 pytest -v
 ```
 
-## Схема БД (SQLite / `aiosqlite`)
+Unit tests run against an in-memory SQLite database (`:memory:`) with a mocked Telegram bot client, covering:
+- Date validation (`DD.MM`, `DD.MM.YYYY`, leap years, year-boundary countdowns, Ukrainian age declension);
+- Repository integrity (chat settings, `chat_member` removal, idempotent `sent_reminders`, and atomic `@username` manual-to-user auto-merge);
+- Scheduler behavior (cross-chat grouping, self-exclusion, `D-7`/`D-3` wishlist injection, Day-0 greeting button + `user_id` fallback, restart idempotency, and blocked-user detection).
 
-- `chats` — `chat_id`, `title`, `reminder_days`, `reminder_hour`, `timezone`, `is_active`
-- `users` — `user_id`, `username`, `display_name`, `birth_day`, `birth_month`, `birth_year`, `wishlist`, `is_blocked`
-- `chat_members` — `chat_id`, `user_id`, `notifications_enabled`, `joined_at`
-- `manual_birthdays` — `id`, `chat_id`, `name`, `username`, `birth_day`, `birth_month`, `birth_year`, `wishlist`, `created_by`
-- `sent_reminders` — `recipient_id`, `target_key`, `days_before`, `sent_year` (`PRIMARY KEY`)
+---
+
+## 📄 License
+
+Distributed under the MIT License. See [LICENSE](LICENSE) for details.
