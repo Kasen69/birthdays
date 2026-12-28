@@ -9,6 +9,7 @@ from aiogram.types import ChatMemberUpdated, Message
 
 from bot.config import Settings
 from bot.db.repository import Repository
+from bot.handlers.common import send_paginated_message
 from bot.keyboards.inline import build_dm_deeplink_keyboard, build_group_setup_keyboard
 from bot.services.dates import today_in_tz
 from bot.services.formatting import esc, format_birthday_list_pages
@@ -97,13 +98,7 @@ async def cmd_group_birthdays(
     reply_markup = (
         build_group_setup_keyboard(me.username, chat.chat_id) if me.username else None
     )
-    for idx, page in enumerate(pages):
-        markup = reply_markup if idx == len(pages) - 1 else None
-        await message.answer(
-            page,
-            reply_markup=markup,
-            disable_web_page_preview=True,
-        )
+    await send_paginated_message(message, pages, reply_markup)
 
 
 @router.message(Command("profile"), F.chat.type.in_(GROUP_TYPES))

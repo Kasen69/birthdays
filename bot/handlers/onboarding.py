@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-import logging
-
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, Message
 
 from bot.db.repository import ManualBirthdayRecord, Repository
+from bot.handlers.common import (
+    MAX_NAME_LEN,
+    MAX_WISHLIST_LEN,
+    ensure_user_and_merge,
+    safe_edit_text,
+)
 from bot.keyboards.callbacks import MenuCb, ProfileCb, UserChatCb
 from bot.keyboards.inline import (
     build_admin_chat_menu_keyboard,
@@ -25,35 +28,12 @@ from bot.services.formatting import esc, format_profile_text
 from bot.services.permissions import check_user_in_chat, is_chat_admin
 from bot.states.forms import ProfileForm
 
-logger = logging.getLogger(__name__)
-
 router = Router(name="onboarding")
-
-MAX_NAME_LEN = 100
-MAX_WISHLIST_LEN = 1000
 
 MAIN_MENU_TEXT = (
     "🎂 <b>Бот нагадувань про дні народження</b>\n\n"
     "Оберіть потрібний розділ нижче:"
 )
-
-
-async def safe_edit_text(
-    callback: CallbackQuery,
-    text: str,
-    reply_markup: InlineKeyboardMarkup | None = None,
-) -> None:
-    if not callback.message or not isinstance(callback.message, Message):
-        return
-    try:
-        await callback.message.edit_text(
-            text,
-            reply_markup=reply_markup,
-            disable_web_page_preview=True,
-        )
-    except TelegramBadRequest as exc:
-        if "message is not modified" not in str(exc).lower():
-            raise
 
 
 def _format_merge_notice(merged: list[ManualBirthdayRecord]) -> str:
@@ -65,24 +45,6 @@ def _format_merge_notice(merged: list[ManualBirthdayRecord]) -> str:
         "\n\n✨ <b>Знайдено та об'єднано ваш запис із чату!</b>\n"
         f"Ми автоматично підтягнули дату народження ({date_str}) "
         "до вашого профілю без дублювання. Ви можете переглянути або змінити її у розділі «👤 Мій профіль»."
-    )
-
-
-async def _ensure_user_and_merge(
-    message_or_cb: Message | CallbackQuery,
-    repo: Repository,
-) -> list[ManualBirthdayRecord]:
-    from_user = message_or_cb.from_user
-    if not from_user:
-        return []
-    await repo.upsert_user(
-        user_id=from_user.id,
-        username=from_user.username,
-        default_display_name=from_user.full_name,
-    )
-    return await repo.merge_manual_birthdays_for_user(
-        user_id=from_user.id,
-        username=from_user.username,
     )
 
 
@@ -98,7 +60,7 @@ async def cmd_start(
     if not message.from_user:
         return
 
-    merged = await _ensure_user_and_merge(message, repo)
+    merged = await ensure_user_and_merge(message, repo)
     user = await repo.get_user(message.from_user.id)
     assert user is not None
 
@@ -226,7 +188,7 @@ async def cmd_start(
 @router.message(Command("menu"), F.chat.type == ChatType.PRIVATE)
 async def cmd_menu(message: Message, repo: Repository, state: FSMContext) -> None:
     await state.clear()
-    await _ensure_user_and_merge(message, repo)
+    await ensure_user_and_merge(message, repo)
     await message.answer(MAIN_MENU_TEXT, reply_markup=build_main_menu_keyboard())
 
 
@@ -259,7 +221,7 @@ async def cmd_profile(message: Message, repo: Repository, state: FSMContext) -> 
     await state.clear()
     if not message.from_user:
         return
-    await _ensure_user_and_merge(message, repo)
+    await ensure_user_and_merge(message, repo)
     user = await repo.get_user(message.from_user.id)
     assert user is not None
     await message.answer(
@@ -294,7 +256,7 @@ async def cb_profile(
     await state.clear()
     if not callback.from_user:
         return
-    await _ensure_user_and_merge(callback, repo)
+    await ensure_user_and_merge(callback, repo)
     user = await repo.get_user(callback.from_user.id)
     assert user is not None
     await safe_edit_text(
@@ -312,7 +274,7 @@ async def cb_user_chats(
     await state.clear()
     if not callback.from_user:
         return
-    await _ensure_user_and_merge(callback, repo)
+    await ensure_user_and_merge(callback, repo)
     chats = await repo.get_user_chats(callback.from_user.id)
     if not chats:
         text = (

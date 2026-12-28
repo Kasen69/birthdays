@@ -9,7 +9,12 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from bot.db.repository import Repository, normalize_username
-from bot.handlers.onboarding import MAX_NAME_LEN, MAX_WISHLIST_LEN, safe_edit_text
+from bot.handlers.common import (
+    MAX_NAME_LEN,
+    MAX_WISHLIST_LEN,
+    edit_or_send_paginated,
+    safe_edit_text,
+)
 from bot.keyboards.callbacks import AdminCb, AdminDayCb, AdminHourCb, ManualCb, MenuCb
 from bot.keyboards.inline import (
     build_admin_chat_menu_keyboard,
@@ -195,15 +200,7 @@ async def cb_admin_chat_birthdays(
         show_manual_badge=True,
     )
     back_kb = build_admin_chat_menu_keyboard(chat.chat_id)
-    await safe_edit_text(callback, pages[0], back_kb if len(pages) == 1 else None)
-    if len(pages) > 1 and callback.message and isinstance(callback.message, Message):
-        for idx, page in enumerate(pages[1:], start=1):
-            markup = back_kb if idx == len(pages) - 1 else None
-            await callback.message.answer(
-                page,
-                reply_markup=markup,
-                disable_web_page_preview=True,
-            )
+    await edit_or_send_paginated(callback, pages, back_kb)
     await callback.answer()
 
 

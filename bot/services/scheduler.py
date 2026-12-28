@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest, TelegramForbiddenError
+from aiogram.types import InlineKeyboardMarkup
 
 from bot.db.repository import ALLOWED_REMINDER_DAYS, BirthdayEntry, Repository
 from bot.keyboards.inline import build_greeting_keyboard
@@ -214,13 +215,13 @@ class ReminderScheduler:
         *,
         recipient_id: int,
         text: str,
-        reply_markup: object | None,
+        reply_markup: InlineKeyboardMarkup | None,
     ) -> bool:
         try:
             await self.bot.send_message(
                 chat_id=recipient_id,
                 text=text,
-                reply_markup=reply_markup,  # type: ignore[arg-type]
+                reply_markup=reply_markup,
                 disable_web_page_preview=True,
             )
             return True

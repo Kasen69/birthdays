@@ -4,6 +4,7 @@
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
 [![aiogram 3](https://img.shields.io/badge/aiogram-3.x-2CA5E0.svg)](https://docs.aiogram.dev/)
 [![SQLite](https://img.shields.io/badge/SQLite-aiosqlite-003B57.svg)](https://aiosqlite.omnilib.dev/)
+[![Code style: Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED.svg)](Dockerfile)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -119,8 +120,9 @@ erDiagram
 │   │   ├── database.py        # Async SQLite connection, WAL mode & DDL schema
 │   │   └── repository.py      # CRUD, cross-chat queries, auto-merge & idempotency
 │   ├── handlers/
-│   │   ├── group.py           # /setup, chat_member leave sync, my_chat_member
-│   │   ├── onboarding.py      # /start deep links, unified profile FSM, chat toggles
+│   │   ├── common.py          # Shared pagination, safe message editing & user auto-merge helpers
+│   │   ├── group.py           # Group commands (/setup, /birthdays, /profile, /admin), chat_member sync
+│   │   ├── onboarding.py      # /start deep links (join/profile/admin/menu), unified profile FSM
 │   │   ├── birthdays.py       # Upcoming birthdays viewer with chat filter
 │   │   └── admin.py           # Admin panel, interval/hour settings, manual CRUD FSM
 │   ├── keyboards/
@@ -142,7 +144,7 @@ erDiagram
 ├── Procfile                   # Buildpack entrypoint (Koyeb / Railway / Render)
 ├── .python-version
 ├── requirements.txt
-└── .github/workflows/ci.yml   # GitHub Actions CI (syntax check + pytest)
+└── .github/workflows/ci.yml   # GitHub Actions CI (Ruff lint, syntax check & pytest)
 ```
 
 ---
@@ -153,13 +155,14 @@ Commands are automatically registered per scope on startup (`BotCommandScopeAllP
 
 | Command | Scope | Description |
 | :--- | :--- | :--- |
-| `/start` | Private | Open main menu (also handles `join_<chat_id>` deep links) |
-| `/profile` | Private | View and edit unified profile (name, birthday, wishlist) |
-| `/birthdays` | Private | Browse upcoming birthdays and wishlists across chats |
-| `/admin` | Private | Open admin panel for chats where you are an administrator |
-| `/help` | Private | Usage guide |
-| `/cancel` | Private | Cancel an active input flow |
+| `/start` | Private / Group | Open main menu, handle deep links (`join_`, `profile_`, `admin_`, `menu`), or connect a group |
+| `/menu` | Private / Group | Return to the main menu (in groups, links to DM) |
+| `/profile` | Private / Group | View and edit unified profile (in groups, opens DM profile via deep link) |
+| `/birthdays` | Private / Group | Browse upcoming birthdays and wishlists (in groups, lists that chat's birthdays) |
+| `/admin` | Private / Group | Open chat admin panel (in groups, verifies admin via `getChatMember` and links to DM) |
 | `/setup` | Group | Bind the group and publish the onboarding button (admins only) |
+| `/help` | Private / Group | Show usage guide |
+| `/cancel` | Private | Cancel an active input flow |
 
 ---
 
@@ -215,9 +218,10 @@ The repository includes both [Dockerfile](Dockerfile) and [Procfile](Procfile) +
 
 ---
 
-## 🧪 Testing
+## 🧪 Testing & Code Quality
 
 ```bash
+ruff check bot tests
 pytest -v
 ```
 

@@ -4,10 +4,14 @@ from aiogram import F, Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from bot.db.repository import Repository
-from bot.handlers.onboarding import _ensure_user_and_merge, safe_edit_text
+from bot.handlers.common import (
+    edit_or_send_paginated,
+    ensure_user_and_merge,
+    send_paginated_message,
+)
 from bot.keyboards.callbacks import MenuCb, UserChatCb
 from bot.keyboards.inline import build_birthdays_filter_keyboard, build_main_menu_keyboard
 from bot.services.dates import today_in_tz
@@ -20,7 +24,7 @@ async def _build_birthdays_view(
     repo: Repository,
     user_id: int,
     chat_id: int | None = None,
-) -> tuple[list[str], object]:
+) -> tuple[list[str], InlineKeyboardMarkup]:
     user_chats = await repo.get_user_chats(user_id)
     if not user_chats:
         return (
@@ -63,15 +67,9 @@ async def cmd_birthdays(
     await state.clear()
     if not message.from_user:
         return
-    await _ensure_user_and_merge(message, repo)
+    await ensure_user_and_merge(message, repo)
     pages, keyboard = await _build_birthdays_view(repo, message.from_user.id)
-    for idx, page in enumerate(pages):
-        markup = keyboard if idx == len(pages) - 1 else None
-        await message.answer(
-            page,
-            reply_markup=markup,  # type: ignore[arg-type]
-            disable_web_page_preview=True,
-        )
+    await send_paginated_message(message, pages, keyboard)
 
 
 @router.callback_query(MenuCb.filter(F.action == "birthdays"))
@@ -81,17 +79,9 @@ async def cb_birthdays_all(
     await state.clear()
     if not callback.from_user:
         return
-    await _ensure_user_and_merge(callback, repo)
+    await ensure_user_and_merge(callback, repo)
     pages, keyboard = await _build_birthdays_view(repo, callback.from_user.id, None)
-    await safe_edit_text(callback, pages[0], keyboard if len(pages) == 1 else None)  # type: ignore[arg-type]
-    if len(pages) > 1 and callback.message and isinstance(callback.message, Message):
-        for idx, page in enumerate(pages[1:], start=1):
-            markup = keyboard if idx == len(pages) - 1 else None
-            await callback.message.answer(
-                page,
-                reply_markup=markup,  # type: ignore[arg-type]
-                disable_web_page_preview=True,
-            )
+    await edit_or_send_paginated(callback, pages, keyboard)
     await callback.answer()
 
 
@@ -108,13 +98,5 @@ async def cb_birthdays_for_chat(
     pages, keyboard = await _build_birthdays_view(
         repo, callback.from_user.id, callback_data.chat_id
     )
-    await safe_edit_text(callback, pages[0], keyboard if len(pages) == 1 else None)  # type: ignore[arg-type]
-    if len(pages) > 1 and callback.message and isinstance(callback.message, Message):
-        for idx, page in enumerate(pages[1:], start=1):
-            markup = keyboard if idx == len(pages) - 1 else None
-            await callback.message.answer(
-                page,
-                reply_markup=markup,  # type: ignore[arg-type]
-                disable_web_page_preview=True,
-            )
+    await edit_or_send_paginated(callback, pages, keyboard)
     await callback.answer()
