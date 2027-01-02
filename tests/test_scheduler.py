@@ -3,11 +3,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 import pytest
-import pytest_asyncio
 from aiogram.exceptions import TelegramForbiddenError
 from aiogram.methods import SendMessage
 
-from bot.db import Database, Repository
+from bot.db import Repository
 from bot.services.scheduler import ReminderScheduler
 
 
@@ -36,14 +35,6 @@ class FakeBot:
                 message="Forbidden: bot was blocked by the user",
             )
         self.sent.append(SentMessage(chat_id=chat_id, text=text, reply_markup=reply_markup))
-
-
-@pytest_asyncio.fixture
-async def repo() -> Repository:
-    db = Database(":memory:")
-    await db.connect()
-    yield Repository(db)
-    await db.close()
 
 
 @pytest.mark.asyncio

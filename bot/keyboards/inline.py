@@ -161,6 +161,16 @@ def build_admin_chats_keyboard(chats: list[ChatRecord]) -> InlineKeyboardMarkup:
             text=f"💬 {chat.title[:40]}",
             callback_data=AdminCb(action="open", chat_id=chat.chat_id),
         )
+    builder.button(text="📊 Статистика бота", callback_data=MenuCb(action="stats"))
+    builder.button(text="⬅️ Головне меню", callback_data=MenuCb(action="home"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def build_admin_stats_keyboard() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text="🔄 Оновити", callback_data=MenuCb(action="stats"))
+    builder.button(text="⚙️ Адмін-панель", callback_data=MenuCb(action="admin"))
     builder.button(text="⬅️ Головне меню", callback_data=MenuCb(action="home"))
     builder.adjust(1)
     return builder.as_markup()

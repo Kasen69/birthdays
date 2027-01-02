@@ -1,11 +1,38 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: telegram-birthday-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-birthdays}
+      POSTGRES_USER: ${POSTGRES_USER:-birthdays}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-birthdays}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-birthdays} -d ${POSTGRES_DB:-birthdays}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   birthday-bot:
     build: .
     container_name: telegram-birthday-bot
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     env_file:
       - .env
     environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-birthdays}:${POSTGRES_PASSWORD:-birthdays}@postgres:5432/${POSTGRES_DB:-birthdays}}
       DB_PATH: /app/data/birthdays.db
     volumes:
       - ./data:/app/data
+
+volumes:
+  pg_data:

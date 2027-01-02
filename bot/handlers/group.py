@@ -162,6 +162,32 @@ async def cmd_group_admin(
     )
 
 
+@router.message(Command("stats"), F.chat.type.in_(GROUP_TYPES))
+async def cmd_group_stats(
+    message: Message,
+    bot: Bot,
+) -> None:
+    if not message.from_user:
+        return
+    if not await is_chat_admin(bot, message.chat.id, message.from_user.id):
+        await message.reply(
+            "⛔ Команду <code>/stats</code> може викликати лише адміністратор цього чату."
+        )
+        return
+
+    me = await bot.get_me()
+    if not me.username:
+        return
+    await message.reply(
+        "📊 Статистика бота відкривається в особистих повідомленнях:",
+        reply_markup=build_dm_deeplink_keyboard(
+            "📊 Відкрити статистику в ЛС",
+            me.username,
+            "stats",
+        ),
+    )
+
+
 @router.message(Command("start", "menu"), F.chat.type.in_(GROUP_TYPES))
 async def cmd_group_start(
     message: Message,
@@ -211,7 +237,8 @@ async def cmd_group_help(
         "• <code>/setup</code> — налаштувати нагадування для чату (адмін)\n"
         "• <code>/birthdays</code> — показати найближчі ДН цього чату\n"
         "• <code>/profile</code> — відкрити свій профіль (ДН і вішліст) у ЛС\n"
-        "• <code>/admin</code> — відкрити адмін-панель цього чату в ЛС (адмін)\n\n"
+        "• <code>/admin</code> — відкрити адмін-панель цього чату в ЛС (адмін)\n"
+        "• <code>/stats</code> — статистика бота в ЛС (адмін)\n\n"
         "<i>Автоматичні нагадування надсилаються лише в особисті повідомлення без спаму в групі.</i>",
         reply_markup=markup,
     )

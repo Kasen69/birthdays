@@ -22,6 +22,7 @@ from bot.keyboards.inline import (
     build_admin_hours_keyboard,
     build_admin_manuals_keyboard,
     build_admin_settings_keyboard,
+    build_admin_stats_keyboard,
     build_cancel_keyboard,
     build_main_menu_keyboard,
     build_manual_delete_confirm_keyboard,
@@ -32,6 +33,7 @@ from bot.services.dates import parse_birth_date, today_in_tz
 from bot.services.formatting import (
     esc,
     format_birthday_list_pages,
+    format_bot_stats_text,
     format_chat_settings_text,
     format_manual_entry_text,
 )
@@ -119,6 +121,50 @@ async def cmd_admin(
         "⚙️ <b>Адмін-панель</b>\n\nОберіть чат для керування:",
         reply_markup=build_admin_chats_keyboard(chats),
     )
+
+
+@router.message(Command("stats"), F.chat.type == ChatType.PRIVATE)
+async def cmd_stats(
+    message: Message, bot: Bot, repo: Repository, state: FSMContext
+) -> None:
+    await state.clear()
+    if not message.from_user:
+        return
+    chats = await get_admin_chats_for_user(bot, repo, message.from_user.id)
+    if not chats:
+        await message.answer(
+            "⛔ Статистика доступна лише адміністраторам підключених чатів.",
+            reply_markup=build_main_menu_keyboard(),
+        )
+        return
+    stats = await repo.get_bot_stats()
+    await message.answer(
+        format_bot_stats_text(stats, backend_name=repo.backend_name),
+        reply_markup=build_admin_stats_keyboard(),
+    )
+
+
+@router.callback_query(MenuCb.filter(F.action == "stats"))
+async def cb_admin_stats(
+    callback: CallbackQuery, bot: Bot, repo: Repository, state: FSMContext
+) -> None:
+    await state.clear()
+    if not callback.from_user:
+        return
+    chats = await get_admin_chats_for_user(bot, repo, callback.from_user.id)
+    if not chats:
+        await callback.answer(
+            "⛔ Статистика доступна лише адміністраторам підключених чатів.",
+            show_alert=True,
+        )
+        return
+    stats = await repo.get_bot_stats()
+    await safe_edit_text(
+        callback,
+        format_bot_stats_text(stats, backend_name=repo.backend_name),
+        build_admin_stats_keyboard(),
+    )
+    await callback.answer()
 
 
 @router.callback_query(MenuCb.filter(F.action == "admin"))

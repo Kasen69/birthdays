@@ -10,7 +10,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats
 
 from bot.config import load_settings
-from bot.db import Database, Repository
+from bot.db import Repository, create_database
 from bot.handlers import setup_routers
 from bot.services.scheduler import ReminderScheduler
 
@@ -25,6 +25,7 @@ async def configure_bot_commands(bot: Bot) -> None:
             BotCommand(command="profile", description="Мій профіль (ДН та вішліст)"),
             BotCommand(command="birthdays", description="Найближчі дні народження"),
             BotCommand(command="admin", description="Адмін-панель чатів"),
+            BotCommand(command="stats", description="Статистика бота (адмін)"),
             BotCommand(command="help", description="Довідка"),
             BotCommand(command="cancel", description="Скасувати поточну дію"),
         ],
@@ -49,6 +50,10 @@ async def configure_bot_commands(bot: Bot) -> None:
                 description="Адмін-панель цього чату (адмін)",
             ),
             BotCommand(
+                command="stats",
+                description="Статистика бота (адмін)",
+            ),
+            BotCommand(
                 command="help",
                 description="Довідка по боту",
             ),
@@ -68,8 +73,14 @@ async def run_bot() -> None:
         format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
     )
 
-    db = Database(settings.db_path)
+    db = create_database(
+        database_url=settings.database_url,
+        db_path=settings.db_path,
+        pool_min_size=settings.db_pool_min_size,
+        pool_max_size=settings.db_pool_max_size,
+    )
     await db.connect()
+    logger.info("Connected to database backend: %s", db.backend_name)
     repo = Repository(db)
 
     bot = Bot(

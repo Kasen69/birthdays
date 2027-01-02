@@ -16,6 +16,7 @@ from bot.handlers.common import (
 from bot.keyboards.callbacks import MenuCb, ProfileCb, UserChatCb
 from bot.keyboards.inline import (
     build_admin_chat_menu_keyboard,
+    build_admin_stats_keyboard,
     build_cancel_keyboard,
     build_main_menu_keyboard,
     build_onboarding_keyboard,
@@ -24,8 +25,8 @@ from bot.keyboards.inline import (
     build_user_chats_keyboard,
 )
 from bot.services.dates import format_birth_date_uk, parse_birth_date, today_in_tz
-from bot.services.formatting import esc, format_profile_text
-from bot.services.permissions import check_user_in_chat, is_chat_admin
+from bot.services.formatting import esc, format_bot_stats_text, format_profile_text
+from bot.services.permissions import check_user_in_chat, get_admin_chats_for_user, is_chat_admin
 from bot.states.forms import ProfileForm
 
 router = Router(name="onboarding")
@@ -164,6 +165,21 @@ async def cmd_start(
         await message.answer(
             f"⚙️ <b>Керування чатом «{esc(chat.title)}»</b>\n\nОберіть дію:{merge_notice}",
             reply_markup=build_admin_chat_menu_keyboard(chat.chat_id),
+        )
+        return
+
+    if payload == "stats":
+        chats = await get_admin_chats_for_user(bot, repo, message.from_user.id)
+        if not chats:
+            await message.answer(
+                "⛔ Статистика доступна лише адміністраторам підключених чатів.",
+                reply_markup=build_main_menu_keyboard(),
+            )
+            return
+        stats = await repo.get_bot_stats()
+        await message.answer(
+            format_bot_stats_text(stats, backend_name=repo.backend_name) + merge_notice,
+            reply_markup=build_admin_stats_keyboard(),
         )
         return
 

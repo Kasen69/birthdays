@@ -3,7 +3,13 @@ from __future__ import annotations
 import html
 from datetime import date
 
-from bot.db.repository import BirthdayEntry, ChatRecord, ManualBirthdayRecord, UserRecord
+from bot.db.repository import (
+    BirthdayEntry,
+    BotStats,
+    ChatRecord,
+    ManualBirthdayRecord,
+    UserRecord,
+)
 from bot.services.dates import (
     calculate_turning_age,
     format_age_uk,
@@ -193,6 +199,24 @@ def format_chat_settings_text(chat: ChatRecord) -> str:
         f"({esc(chat.timezone)})\n\n"
         "<i>Нагадування надсилаються лише в особисті повідомлення учасникам чату. "
         "Іменинник ніколи не отримує нагадувань про власний ДН.</i>"
+    )
+
+
+def format_bot_stats_text(stats: BotStats, *, backend_name: str) -> str:
+    if stats.total_users > 0:
+        fill_pct = round(stats.users_with_birthday / stats.total_users * 100)
+        bday_line = f"{stats.users_with_birthday} ({fill_pct}%)"
+    else:
+        bday_line = "0"
+
+    return (
+        "📊 <b>Статистика бота</b>\n\n"
+        f"• <b>Активні чати:</b> {stats.active_chats}\n"
+        f"• <b>Унікальні користувачі:</b> {stats.total_users}\n"
+        f"• <b>Із заповненою датою ДН:</b> {bday_line}\n"
+        f"• <b>Ручні записи ДН:</b> {stats.manual_birthdays}\n"
+        f"• <b>Надіслано нагадувань:</b> {stats.sent_reminders}\n"
+        f"• <b>Сховище БД:</b> <code>{esc(backend_name)}</code>"
     )
 
 
